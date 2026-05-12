@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>小团快跑模拟器 </title>
+    <style>
+        :root { --bg-color: #f0f2f5; --cell-bg: #ffffff; --border-color: #d1d9e0; --accent-color: #4a90e2; }
+        body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg-color); margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        #main-layout { display: flex; gap: 15px; width: 100%; max-width: 1300px; height: 580px; margin-bottom: 20px; }
+        #game-board { flex: 2; display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; background: #e2e8f0; padding: 10px; border-radius: 12px; height: 550px; }
+        .cell { width: 100%; height: 100%; background: var(--cell-bg); border: 2px solid var(--border-color); border-radius: 10px; position: relative; display: flex; align-items: center; box-sizing: border-box; padding: 5px; }
+        .cell.normal-cell { flex-direction: column-reverse; justify-content: flex-start; }
+        .cell.start-cell { flex-direction: row !important; flex-wrap: wrap; justify-content: center; align-content: center; gap: 4px; }
+        .dango { width: 75px; height: 22px; border-radius: 11px; font-size: 11px; color: white; text-align: center; line-height: 22px; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1); white-space: nowrap; border: 1px solid rgba(255,255,255,0.3); transition: transform 0.2s; }
+        .normal-cell .dango { margin-bottom: -6px; }
+        .start-cell .dango { width: 30px; height: 30px; border-radius: 50%; margin: 0 !important; line-height: 30px; font-size: 10px; }
+        .cell.booster { background: #e6fffa; border-color: #38b2ac; }
+        .cell.inhibitor { background: #fff5f5; border-color: #f56565; }
+        .cell.blackhole { background: #fdf2f7; border-color: #d53f8c; }
+        .cell.goal { background: #fffaf0; border-color: #ed8936; }
+        .cell-num { position: absolute; top: 2px; left: 5px; font-size: 11px; color: #a0aec0; font-weight: bold; }
+        .cell-label { position: absolute; bottom: 2px; right: 5px; font-size: 10px; font-weight: bold; }
+        .dango.千咲 { background-color: #ed64a6; }
+        .dango.莫宁 { background-color: #667eea; }
+        .dango.琳奈 { background-color: #48bb78; }
+        .dango.爱弥斯 { background-color: #9f7aea; }
+        .dango.守岸人 { background-color: #4299e1; }
+        .dango.珂莱塔 { background-color: #f6ad55; }
+        .dango.布大王 { background-color: #2d3748; width: 85px; height: 28px; z-index: 10; }
+        #side-panels { flex: 1; display: flex; flex-direction: column; gap: 15px; }
+        .panel { background: white; border-radius: 12px; padding: 12px; border: 1px solid var(--border-color); flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        #ranking-list, #event-log { flex: 1; overflow-y: auto; font-size: 13px; }
+        #controls { margin: 10px 0; display: flex; gap: 10px; align-items: center; width: 100%; max-width: 1300px;}
+        button { padding: 10px 18px; border: none; border-radius: 8px; background: var(--accent-color); color: white; font-weight: bold; cursor: pointer; transition: opacity 0.2s; }
+        button:hover { opacity: 0.9; }
+        button:disabled { background: #cbd5e0; cursor: not-allowed; }
+        #sim-section { width: 100%; max-width: 1300px; background: white; border-radius: 12px; padding: 20px; box-sizing: border-box; border: 2px solid #cbd5e0; margin-top: 10px; }
+        .sim-input-group { display: flex; align-items: center; gap: 15px; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        input[type="number"] { padding: 8px; border: 1px solid #ccc; border-radius: 4px; width: 100px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+        th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: center; }
+        th { background: #f7fafc; color: #4a5568; }
+        .rank-1 { background: #fffaf0; font-weight: bold; color: #dd6b20; }
+    </style>
+</head>
+<body>
+
+    <h2>小团快跑模拟器</h2>
+
+    <div id="controls">
+        <button id="main-btn">开始回合</button>
+        <button id="undo-btn" style="background:#f6ad55">上一步</button>
+        <div style="flex:1; background:white; padding:10px; border-radius:8px; font-size:13px; border:1px solid #cbd5e0;" id="turn-display">点击“开始回合”...</div>
+        <button id="reset-btn" style="background:#718096">重置</button>
+    </div>
+
+    <div id="main-layout">
+        <div id="game-board"></div>
+        <div id="side-panels">
+            <div class="panel">
+                <h4>📊 实时排名</h4>
+                <div id="ranking-list"></div>
+            </div>
+            <div class="panel">
+                <h4>📜 赛场快报</h4>
+                <div id="event-log"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="sim-section">
+        <div class="sim-input-group">
+            <strong style="font-size: 1.1em;">🧪 胜率大数据模拟</strong>
+            <span>模拟次数:</span>
+            <input type="number" id="sim-count" value="1000" min="1" max="100000">
+            <button id="sim-btn" style="background: #48bb78;">开始跑分</button>
+            <span id="sim-status" style="color: #718096; font-size: 13px;"></span>
+        </div>
+        
+        <table id="sim-result-table">
+            <thead>
+                <tr>
+                    <th>角色</th>
+                    <th class="rank-1">第一名 (胜场)</th>
+                    <th>第二名</th>
+                    <th>第三名</th>
+                    <th>第四名</th>
+                    <th>第五名</th>
+                    <th>第六名</th>
+                    <th style="background: #ebf8ff;">胜率 (1st %)</th>
+                </tr>
+            </thead>
+            <tbody id="sim-result-body">
+                <tr><td colspan="8" style="color: #a0aec0; padding: 30px;">暂无模拟数据</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        class GameEngine {
+            constructor() {
+                this.boardSize = 32;
+                this.players = ["千咲团子", "莫宁团子", "琳奈团子", "爱弥斯团子", "守岸人团子", "珂莱塔团子"];
+                this.boosters = [3, 11, 16, 23];
+                this.inhibitors = [10, 28];
+                this.blackHoles = [6, 20];
+                this.seed = Math.floor(Math.random() * 999999);
+                this.init();
+            }
+
+            init() {
+                this.grid = Array.from({ length: this.boardSize + 1 }, () => []);
+                this.positions = {};
+                this.players.forEach(p => { this.grid[1].push(p); this.positions[p] = 1; });
+                this.kingPos = null;
+                this.roundIdx = 1;
+                this.winner = null;
+                this.aimisUsed = false;
+                this.moningIdx = 0;
+                this.currentRoundQueue = [];
+                this.stepIdx = -1;
+            }
+
+            random() {
+                this.seed = (this.seed * 9301 + 49297) % 233280;
+                return this.seed / 233280;
+            }
+
+            getRoll(name) {
+                if (name === "莫宁团子") {
+                    const val = [3, 2, 1][this.moningIdx];
+                    this.moningIdx = (this.moningIdx + 1) % 3;
+                    return val;
+                }
+                if (name === "守岸人团子") return this.random() < 0.5 ? 2 : 3;
+                if (name === "布大王团子") return Math.floor(this.random() * 6) + 1;
+                return Math.floor(this.random() * 3) + 1;
+            }
+
+            calculateFinalSteps(name, baseDice, isMinRoll, logs) {
+                let steps = baseDice;
+                if (name === "千咲团子" && isMinRoll) {
+                    steps += 2;
+                    if (logs) logs.push(`✨【千咲】保底+2`);
+                }
+                else if (name === "琳奈团子") {
+                    const r = this.random();
+                    if (r < 0.6) { steps *= 2; if (logs) logs.push(`✨【琳奈】双倍！`); }
+                    else if (r < 0.8) { steps = 0; if (logs) logs.push(`💥【琳奈】发呆`); }
+                }
+                else if (name === "珂莱塔团子") {
+                    if (this.random() < 0.28) { steps *= 2; if (logs) logs.push(`✨【珂莱塔】双倍！`); }
+                }
+                return steps;
+            }
+
+            prepareRound() {
+                if (this.roundIdx === 3 && this.kingPos === null) {
+                    this.kingPos = this.boardSize;
+                    this.grid[this.boardSize].unshift("布大王团子");
+                    this.positions["布大王团子"] = this.boardSize;
+                }
+                let actors = [...this.players];
+                if (this.kingPos) actors.push("布大王团子");
+                let rolls = {};
+                actors.forEach(a => rolls[a] = this.getRoll(a));
+                let minRoll = Math.min(...this.players.map(p => rolls[p]));
+                
+                for (let i = actors.length - 1; i > 0; i--) {
+                    const j = Math.floor(this.random() * (i + 1));
+                    [actors[i], actors[j]] = [actors[j], actors[i]];
+                }
+                
+                this.currentRoundQueue = actors.map(name => ({
+                    name, dice: rolls[name],
+                    isMin: name === "千咲团子" && rolls[name] === minRoll
+                }));
+                this.stepIdx = 0;
+            }
+
+            executeStep() {
+                const actor = this.currentRoundQueue[this.stepIdx];
+                let logs = [];
+                
+                if (actor.name === "布大王团子") {
+                    this.moveKing(actor.dice, logs);
+                } else {
+                    let steps = this.calculateFinalSteps(actor.name, actor.dice, actor.isMin, logs);
+                    this.movePlayer(actor.name, steps, logs);
+
+                    if (actor.name === "爱弥斯团子" && !this.aimisUsed && this.positions[actor.name] > 17) {
+                        const myPos = this.positions[actor.name];
+                        const ahead = this.players.filter(p => this.positions[p] > myPos);
+                        if (ahead.length > 0) {
+                            const targetPos = Math.min(...ahead.map(p => this.positions[p]));
+                            this.teleport(actor.name, targetPos);
+                            this.aimisUsed = true;
+                            logs.push(`✨【爱弥斯】跃迁`);
+                        }
+                    }
+                }
+                this.stepIdx++;
+                return { name: actor.name, dice: actor.dice, logs };
+            }
+
+            // --- 最终判定逻辑：严格小于全场最慢的普通团子 ---
+            endRoundProcessing(logs) {
+                if (this.kingPos !== null) {
+                    // 只获取 6 个普通团子的位置，不包含布大王
+                    const playerPosValues = this.players.map(p => this.positions[p]);
+                    const minPlayerPos = Math.min(...playerPosValues);
+
+                    // 判定：只有布大王位置严格小于（<）最慢的普通团子，才传送
+                    if (this.kingPos < minPlayerPos) {
+                        const oldPos = this.kingPos;
+                        this.grid[oldPos] = this.grid[oldPos].filter(p => p !== "布大王团子");
+                        this.grid[this.boardSize].unshift("布大王团子");
+                        this.positions["布大王团子"] = this.boardSize;
+                        this.kingPos = this.boardSize;
+                        if (logs) logs.push(`🔄 布大王位置全场真垫底(第${oldPos}格)，已重新从终点出发！`);
+                    }
+                }
+            }
+
+            movePlayer(name, steps, logs) {
+                if (steps <= 0) return;
+                let curr = this.positions[name];
+                let stack = this.grid[curr];
+                let idx = stack.indexOf(name);
+                let moving = (curr === 1) ? [name] : stack.slice(idx);
+                this.grid[curr] = (curr === 1) ? stack.filter(p => p !== name) : stack.slice(0, idx);
+
+                let target = Math.min(this.boardSize, curr + steps);
+                if (this.boosters.includes(target)) { target = Math.min(this.boardSize, target + 1); if(logs) logs.push(`🚀推进`); }
+                else if (this.inhibitors.includes(target)) { target = Math.max(1, target - 1); if(logs) logs.push(`🛑阻碍`); }
+
+                this.grid[target].push(...moving);
+                moving.forEach(p => this.positions[p] = target);
+                if (target === this.boardSize && !this.winner) this.winner = moving[moving.length-1];
+                this.checkBlackHole(target, logs);
+            }
+
+            moveKing(dice, logs) {
+                let curr = this.kingPos;
+                let stack = this.grid[curr];
+                let kIdx = stack.indexOf("布大王团子");
+                let carried = stack.slice(kIdx + 1);
+                this.grid[curr] = stack.slice(0, kIdx);
+
+                for (let i = 0; i < dice; i++) {
+                    curr--; 
+                    if (curr < 1) { curr = 1; break; }
+                    if (this.grid[curr].length > 0) {
+                        carried = [...this.grid[curr], ...carried];
+                        this.grid[curr] = [];
+                    }
+                }
+
+                if (this.boosters.includes(curr)) {
+                    curr = Math.min(this.boardSize, curr + 1);
+                    if(logs) logs.push(`🚀推进：布大王被推回终点方向`);
+                } else if (this.inhibitors.includes(curr)) {
+                    curr = Math.max(1, curr - 1);
+                    if(logs) logs.push(`🛑阻碍：布大王被撞向起点方向`);
+                }
+
+                this.grid[curr] = ["布大王团子", ...carried];
+                this.kingPos = curr;
+                // 同步布大王的位置信息到 positions 字典
+                this.positions["布大王团子"] = curr; 
+                carried.forEach(p => this.positions[p] = curr);
+                this.checkBlackHole(curr, logs); 
+            }
+
+            checkBlackHole(pos, logs) {
+                if (this.blackHoles.includes(pos) && this.grid[pos].length > 1) {
+                    let stack = [...this.grid[pos]];
+                    let hasKing = stack.includes("布大王团子");
+                    if (hasKing) {
+                        stack = stack.filter(p => p !== "布大王团子");
+                    }
+                    for (let i = stack.length - 1; i > 0; i--) {
+                        const j = Math.floor(this.random() * (i + 1));
+                        [stack[i], stack[j]] = [stack[j], stack[i]];
+                    }
+                    if (hasKing) stack.unshift("布大王团子");
+                    
+                    this.grid[pos] = stack;
+                    if(logs) logs.push(`🌀黑洞洗牌`);
+                }
+            }
+
+            teleport(name, target) {
+                const old = this.positions[name];
+                this.grid[old] = this.grid[old].filter(p => p !== name);
+                this.grid[target].push(name);
+                this.positions[name] = target;
+            }
+
+            getRanking() {
+                let rank = [];
+                for (let i = this.boardSize; i >= 1; i--) {
+                    let stack = [...this.grid[i]].reverse();
+                    stack.forEach(p => { if (p !== "布大王团子") rank.push(p); });
+                }
+                return rank;
+            }
+        }
+
+        const engine = new GameEngine();
+        const mainBtn = document.getElementById("main-btn");
+        const eventLog = document.getElementById("event-log");
+        const rankingList = document.getElementById("ranking-list");
+        const turnDisplay = document.getElementById("turn-display");
+        const simBtn = document.getElementById("sim-btn");
+        let historyStack = [];
+
+        function renderBoard() {
+            const board = document.getElementById("game-board");
+            board.innerHTML = "";
+            for (let i = 1; i <= 32; i++) {
+                const cell = document.createElement("div");
+                cell.className = `cell ${i === 1 ? 'start-cell' : 'normal-cell'}`;
+                let label = engine.boosters.includes(i) ? "推进" : (engine.inhibitors.includes(i) ? "阻碍" : (engine.blackHoles.includes(i) ? "黑洞" : ""));
+                cell.innerHTML = `<div class="cell-num">${i==32?'🏁':i}</div><div class="cell-label">${label}</div>`;
+                if(label) cell.classList.add(label === "推进" ? "booster" : (label === "阻碍" ? "inhibitor" : "blackhole"));
+                if(i===32) cell.classList.add("goal");
+
+                engine.grid[i].forEach(p => {
+                    const d = document.createElement("div");
+                    const sName = p.replace("团子", "");
+                    d.className = `dango ${sName}`;
+                    d.innerText = sName;
+                    cell.appendChild(d);
+                });
+                board.appendChild(cell);
+            }
+            const ranks = engine.getRanking();
+            rankingList.innerHTML = ranks.map((r, i) => `<div>${i+1}. ${r.replace("团子","")} (${engine.positions[r]}格)</div>`).join("");
+        }
+
+        function updateTurnDisplay() {
+            if (engine.stepIdx === -1) { turnDisplay.innerText = "等待开始..."; return; }
+            turnDisplay.innerHTML = engine.currentRoundQueue.map((a, i) => {
+                const color = i === engine.stepIdx ? "blue" : (i < engine.stepIdx ? "#aaa" : "#000");
+                return `<span style="color:${color}">${a.name.replace("团子","")}:${a.dice}</span>`;
+            }).join(" → ");
+        }
+
+        mainBtn.addEventListener("click", () => {
+            if (engine.winner) return;
+            historyStack.push(JSON.stringify(engine));
+            if (engine.stepIdx === -1 || engine.stepIdx >= engine.currentRoundQueue.length) {
+                engine.prepareRound();
+                eventLog.insertAdjacentHTML('afterbegin', `<hr>第 ${engine.roundIdx} 回合<br>`);
+                updateTurnDisplay();
+                mainBtn.innerText = "执行步进";
+            } else {
+                const res = engine.executeStep();
+                eventLog.insertAdjacentHTML('afterbegin', `<b>${res.name.replace("团子","")}</b>: 🎲${res.dice} ${res.logs.join(",")}<br>`);
+                renderBoard();
+                updateTurnDisplay();
+                
+                if (engine.winner) {
+                    mainBtn.disabled = true;
+                    mainBtn.innerText = "完赛";
+                    alert("冠军: " + engine.winner);
+                } else if (engine.stepIdx >= engine.currentRoundQueue.length) {
+                    let endLogs = [];
+                    engine.endRoundProcessing(endLogs);
+                    if (endLogs.length > 0) {
+                        eventLog.insertAdjacentHTML('afterbegin', `<b style="color:#d53f8c">系统判定</b>: ${endLogs.join("，")}<br>`);
+                        renderBoard(); 
+                    }
+                    
+                    engine.roundIdx++;
+                    mainBtn.innerText = "准备下回合";
+                }
+            }
+        });
+
+        simBtn.addEventListener("click", () => {
+            const count = parseInt(document.getElementById("sim-count").value);
+            if (isNaN(count) || count < 1 || count > 100000) return alert("请输入1-10万之间的数字");
+            simBtn.disabled = true;
+            document.getElementById("sim-status").innerText = "正在分析胜率...";
+            setTimeout(() => {
+                const stats = {};
+                engine.players.forEach(p => stats[p] = [0, 0, 0, 0, 0, 0]);
+                const simEngine = new GameEngine();
+                for (let i = 0; i < count; i++) {
+                    simEngine.seed = Math.floor(Math.random() * 999999);
+                    simEngine.init();
+                    while (!simEngine.winner) {
+                        simEngine.prepareRound();
+                        while (simEngine.stepIdx < simEngine.currentRoundQueue.length && !simEngine.winner) {
+                            simEngine.executeStep();
+                        }
+                        if (!simEngine.winner) {
+                            simEngine.endRoundProcessing();
+                            simEngine.roundIdx++;
+                            if(simEngine.roundIdx > 500) break;
+                        }
+                    }
+                    const finalRanks = simEngine.getRanking();
+                    finalRanks.forEach((name, rankIdx) => { if(stats[name]) stats[name][rankIdx]++; });
+                }
+                const body = document.getElementById("sim-result-body");
+                body.innerHTML = engine.players.map(p => {
+                    const row = stats[p];
+                    const winRate = ((row[0] / count) * 100).toFixed(2);
+                    return `<tr><td><b>${p.replace("团子","")}</b></td><td class="rank-1">${row[0]}</td><td>${row[1]}</td><td>${row[2]}</td><td>${row[3]}</td><td>${row[4]}</td><td>${row[5]}</td><td style="background: #ebf8ff; font-weight:bold;">${winRate}%</td></tr>`;
+                }).join("");
+                simBtn.disabled = false;
+                document.getElementById("sim-status").innerText = `已完成 ${count} 次模拟！`;
+            }, 50);
+        });
+
+        document.getElementById("undo-btn").addEventListener("click", () => {
+            if (historyStack.length > 0) {
+                Object.assign(engine, JSON.parse(historyStack.pop()));
+                renderBoard(); updateTurnDisplay();
+                mainBtn.disabled = false;
+            }
+        });
+        document.getElementById("reset-btn").addEventListener("click", () => location.reload());
+        renderBoard();
+    </script>
+</body>
+</html>
